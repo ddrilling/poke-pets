@@ -174,6 +174,34 @@ Item {
             font.pixelSize: Style.font.body
           }
 
+          // The ball they arrive and leave in.
+          Column {
+            visible: root.petsOn && root.petsLayer !== null
+            width: column.width
+            spacing: Style.space(6)
+
+            Text {
+              textFormat: Text.PlainText
+              text: strings.t("ball")
+              color: Commons.Color.popups.text
+              opacity: 0.7
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            Row {
+              spacing: Style.space(6)
+
+              Repeater {
+                model: root.petsLayer ? root.petsLayer.balls : []
+                delegate: BallTile {
+                  required property var modelData
+                  ballName: modelData.name
+                }
+              }
+            }
+          }
+
           Text {
             visible: root.petsLayer !== null && root.petsLayer.scanDone && root.generations.length === 0
             textFormat: Text.PlainText
@@ -222,6 +250,63 @@ Item {
   }
 
 
+  // --- one ball in the card -----------------------------------------------
+
+  component BallTile: Item {
+    id: ballTile
+
+    property string ballName: ""
+    readonly property bool chosen: root.petsLayer !== null && root.petsLayer.ball === ballName
+    readonly property int frameSize: root.petsLayer ? root.petsLayer.ballFrame : 64
+
+    width: Style.space(72)
+    height: Style.space(52)
+
+    Rectangle {
+      anchors.fill: parent
+      radius: Style.cornerRadius
+      color: ballTile.chosen ? Commons.Color.menu.selectedBackground : "transparent"
+      border.width: Math.max(1, Style.space(1))
+      border.color: ballTile.chosen ? Commons.Color.accent : Qt.alpha(Commons.Color.popups.text, ballHover.hovered ? 0.35 : 0.12)
+    }
+
+    // The closed ball at 1x, as on the bar, from the middle of its frame.
+    Item {
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: Style.space(6)
+      width: 20
+      height: 20
+      clip: true
+
+      Image {
+        source: root.petsLayer ? root.petsLayer.ballSheetFor(ballTile.ballName) : ""
+        smooth: false
+        x: -(ballTile.frameSize / 2 - parent.width / 2)
+        y: -((root.petsLayer ? root.petsLayer.ballRestFrame : 3) * ballTile.frameSize + ballTile.frameSize / 2 - parent.height / 2)
+      }
+    }
+
+    Text {
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.bottom: parent.bottom
+      anchors.bottomMargin: Style.space(6)
+      width: parent.width - Style.space(8)
+      horizontalAlignment: Text.AlignHCenter
+      elide: Text.ElideRight
+      textFormat: Text.PlainText
+      text: strings.t("ball_" + ballTile.ballName)
+      color: ballTile.chosen ? Commons.Color.menu.selectedText : Commons.Color.popups.text
+      font.family: Style.font.family
+      font.pixelSize: Style.font.bodySmall
+    }
+
+    HoverHandler { id: ballHover }
+
+    TapHandler {
+      onTapped: if (root.petsLayer) root.petsLayer.setBall(ballTile.ballName)
+    }
+  }
+
   // --- one Pokémon in the card ---------------------------------------------
 
   component Tile: Item {
@@ -236,8 +321,13 @@ Item {
     property var idle: null
     property int frame: 0
 
-    width: Style.space(96)
-    height: Style.space(84)
+    // Where the feet go in the frame, as on the bar (PetsLayer.qml):
+    // floaters like Mew sit higher in their frames.
+    readonly property int feetBelowCentre: root.petsLayer && root.petsLayer.feetOverride[petName] !== undefined
+      ? root.petsLayer.feetOverride[petName] : 7
+
+    width: Style.space(72)
+    height: Style.space(64)
     opacity: full ? 0.4 : 1
 
     Rectangle {
@@ -249,27 +339,31 @@ Item {
     }
 
     Item {
+      id: stage
       anchors.horizontalCenter: parent.horizontalCenter
       y: Style.space(4)
       width: parent.width
-      height: Style.space(56)
+      height: Style.space(36)
       clip: true
 
-      // The whole sheet at 2x behind a frame-sized window; the first row
-      // faces the viewer.
+      // Every Pokémon stands on this line, so they line up however tall
+      // their frames are.
+      readonly property real ground: height - Style.space(4)
+
+      // The whole sheet at 1x, as on the bar, behind a frame-sized window;
+      // the first row faces the viewer.
       Item {
-        anchors.centerIn: parent
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: tile.idle ? Math.round(stage.ground - tile.idle.h / 2 - tile.feetBelowCentre) : 0
         visible: tile.idle !== null
-        width: tile.idle ? tile.idle.w * 2 : 0
-        height: tile.idle ? tile.idle.h * 2 : 0
+        width: tile.idle ? tile.idle.w : 0
+        height: tile.idle ? tile.idle.h : 0
         clip: true
 
         Image {
           source: tile.idle ? "file://" + tile.spriteDir + "/" + tile.idle.file + "-Anim.png" : ""
           smooth: false
-          width: sourceSize.width * 2
-          height: sourceSize.height * 2
-          x: tile.idle ? -tile.frame * tile.idle.w * 2 : 0
+          x: tile.idle ? -tile.frame * tile.idle.w : 0
         }
       }
     }

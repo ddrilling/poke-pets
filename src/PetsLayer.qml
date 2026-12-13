@@ -212,11 +212,23 @@ Item {
     saveSelection.running = true
   }
 
-  // Makes sure the folder exists, then writes.
+  // The ball they arrive and leave in, saved alongside the selection.
+  function setBall(name) {
+    if (name === ball || !ballInfo(name)) return
+    ball = name
+    saveSelection.running = true
+  }
+
+  // Makes sure the folder exists, then writes. The selection is left out
+  // until one has been made, so picking a ball keeps the default Pokémon.
   Process {
     id: saveSelection
     command: ["mkdir", "-p", root.stateDir]
-    onExited: selectionFile.setText(JSON.stringify({ selected: root.selected }) + "\n")
+    onExited: {
+      var state = { ball: root.ball }
+      if (root.selectionSaved) state.selected = root.selected
+      selectionFile.setText(JSON.stringify(state) + "\n")
+    }
   }
 
   FileView {
@@ -231,6 +243,7 @@ Item {
         root.selected = parsed.selected.map(String).filter(function(n) { return /^[A-Za-z0-9_-]{1,40}$/.test(n) }).slice(0, root.maxPets)
         root.selectionSaved = true
       }
+      if (parsed && root.ballInfo(parsed.ball)) root.ball = parsed.ball
       root.selectionKnown = true
       root.syncPets()
     }
@@ -335,16 +348,37 @@ Item {
 
   // --- the Poké Ball -----------------------------------------------------------
 
-  // assets/pokeballs/pokeball.png: the Poké Ball column of Anarlaurendil's
-  // "All Pokeball Sprites for throw animation" (CC BY 3.0, see CREDITS.txt),
-  // 32 frames of 64x64 stacked vertically.
-  readonly property string ballSheet: pluginDir ? "file://" + pluginDir + "/assets/pokeballs/pokeball.png" : ""
+  // Each sheet in assets/pokeballs/ is one column of Anarlaurendil's "All
+  // Pokeball Sprites for throw animation" (CC BY 3.0, see CREDITS.txt), cut
+  // from the full sheet kept beside them: 32 frames of 64x64 stacked
+  // vertically. The menu (TrayButton.qml) lists these in this order.
+  // Their names are in i18n/, as ball_<name>.
+  readonly property var balls: [
+    { name: "pokeball" },
+    { name: "greatball" },
+    { name: "ultraball" },
+    { name: "masterball" }
+  ]
+  property string ball: "pokeball"
+
+  function ballInfo(name) {
+    for (var i = 0; i < balls.length; i++) if (balls[i].name === name) return balls[i]
+    return null
+  }
+
+  function ballSheetFor(name) {
+    return pluginDir && ballInfo(name) ? "file://" + pluginDir + "/assets/pokeballs/" + name + ".png" : ""
+  }
+
+  readonly property string ballSheet: ballSheetFor(ball)
   readonly property int ballFrame: 64
+  // The closed ball, facing the viewer, for the menu.
+  readonly property int ballRestFrame: 3
 
   // A ball drops at cx and opens; opened() is called as it bursts open.
   function dropBall(cx, opened) {
     if (!ballSheet) { opened(); return }
-    var ball = ballComponent.createObject(petLayer, { cx: cx, groundY: petLayer.height })
+    var ball = ballComponent.createObject(petLayer, { cx: cx, groundY: petLayer.height, sheet: ballSheet })
     ball.drop(opened)
   }
 
@@ -352,7 +386,7 @@ Item {
   // light starts drawing in, done() once it's caught and gone.
   function catchBall(cx, pulling, done) {
     if (!ballSheet) { pulling(); done(); return }
-    var ball = ballComponent.createObject(petLayer, { cx: cx, groundY: petLayer.height })
+    var ball = ballComponent.createObject(petLayer, { cx: cx, groundY: petLayer.height, sheet: ballSheet })
     ball.capture(pulling, done)
   }
 
@@ -362,6 +396,8 @@ Item {
     Item {
       id: ball
 
+      // Fixed when the ball is made, so changing balls doesn't swap one mid-throw.
+      property string sheet: ""
       property real cx: 0
       property real groundY: 0
       property real dropY: 0
@@ -384,7 +420,7 @@ Item {
         rotation: ball.wobble
 
         Image {
-          source: root.ballSheet
+          source: ball.sheet
           // Decoded once; frames slide past the window.
           smooth: false
           y: -ball.frame * root.ballFrame

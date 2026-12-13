@@ -1,3 +1,11 @@
-pokeball.png: column 0 of "All Pokeball Sprites for throw animation" by Anarlaurendil
+Poké Ball sprites from "All Pokeball Sprites for throw animation" by Anarlaurendil
 https://www.deviantart.com/anarlaurendil/art/All-Pokeball-Sprites-for-throw-animation-815730891
-License: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Cropped to one ball.
+License: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+
+all_pokeball_sprites_for_throw_animation_by_anarlaurendil_ddhnxzf.png is the
+full sheet, unchanged. Each ball's file is one 64 px column cut from it:
+
+  pokeball.png    column 0
+  greatball.png   column 1
+  ultraball.png   column 2
+  masterball.png  column 3

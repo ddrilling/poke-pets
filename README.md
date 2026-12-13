@@ -43,8 +43,10 @@ the first three Pokémon run on their own and can't be changed or switched off.
 
 - **Click a Pokémon** to poke it. It flinches, waking up first if it was asleep.
 - **Open the tray and click the Poké Ball button** for the menu:
-  - Tick up to three Pokémon. New ones drop in by Poké Ball; ones you untick
-    are pulled back into theirs.
+  - Pick the ball they travel in: Poké Ball, Great Ball, Ultra Ball or
+    Master Ball.
+  - Tick up to three Pokémon. New ones drop in by ball; ones you untick are
+    pulled back into theirs.
   - The switch at the top sends everyone home and stops the plugin. Switch it
     back on and they come back out.
 
@@ -98,7 +100,7 @@ The menu saves its choices in `~/.local/state/poke-pets/`:
 
 | File | |
 |---|---|
-| `selection.json` | The Pokémon you chose. |
+| `selection.json` | The Pokémon and ball you chose. |
 | `off` | Present while the switch is off. |
 
 Delete the folder to go back to the defaults.
@@ -155,10 +157,11 @@ Then take its entry out of the `tray` list in `~/.config/omarchy/shell.json`.
 
 - **Pokémon sprites:** [PMD SpriteCollab](https://sprites.pmdcollab.org/) and
   its contributors. See each Pokémon's page there for its artists and terms.
-- **Poké Ball:** from
+- **Balls:** from
   "[All Pokeball Sprites for throw animation](https://www.deviantart.com/anarlaurendil/art/All-Pokeball-Sprites-for-throw-animation-815730891)"
-  by Anarlaurendil, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/),
-  cropped to one ball. See [assets/pokeballs/CREDITS.txt](assets/pokeballs/CREDITS.txt).
+  by Anarlaurendil, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+  The full sheet is kept in `assets/pokeballs/`, and each ball is one column
+  cut from it. See [assets/pokeballs/CREDITS.txt](assets/pokeballs/CREDITS.txt).
 
 Pokémon is a trademark of Nintendo, Creatures and Game Freak. Poke Pets is a
 fan project, not affiliated with or endorsed by them.
