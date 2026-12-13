@@ -352,7 +352,6 @@ Item {
   // Pokeball Sprites for throw animation" (CC BY 3.0, see CREDITS.txt), cut
   // from the full sheet kept beside them: 32 frames of 64x64 stacked
   // vertically. The menu (TrayButton.qml) lists these in this order.
-  // Their names are in i18n/, as ball_<name>.
   readonly property var balls: [
     { name: "pokeball" },
     { name: "greatball" },

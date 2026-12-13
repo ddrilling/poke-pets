@@ -194,9 +194,11 @@ Item {
 
               Repeater {
                 model: root.petsLayer ? root.petsLayer.balls : []
+                // Shares the card's width, so the row never runs off its edge.
                 delegate: BallTile {
                   required property var modelData
                   ballName: modelData.name
+                  width: Math.floor((column.width - Style.space(6) * (root.petsLayer.balls.length - 1)) / root.petsLayer.balls.length)
                 }
               }
             }
@@ -259,8 +261,8 @@ Item {
     readonly property bool chosen: root.petsLayer !== null && root.petsLayer.ball === ballName
     readonly property int frameSize: root.petsLayer ? root.petsLayer.ballFrame : 64
 
-    width: Style.space(72)
-    height: Style.space(52)
+    // The ball row sets the width.
+    height: Style.space(36)
 
     Rectangle {
       anchors.fill: parent
@@ -272,8 +274,7 @@ Item {
 
     // The closed ball at 1x, as on the bar, from the middle of its frame.
     Item {
-      anchors.horizontalCenter: parent.horizontalCenter
-      y: Style.space(6)
+      anchors.centerIn: parent
       width: 20
       height: 20
       clip: true
@@ -284,20 +285,6 @@ Item {
         x: -(ballTile.frameSize / 2 - parent.width / 2)
         y: -((root.petsLayer ? root.petsLayer.ballRestFrame : 3) * ballTile.frameSize + ballTile.frameSize / 2 - parent.height / 2)
       }
-    }
-
-    Text {
-      anchors.horizontalCenter: parent.horizontalCenter
-      anchors.bottom: parent.bottom
-      anchors.bottomMargin: Style.space(6)
-      width: parent.width - Style.space(8)
-      horizontalAlignment: Text.AlignHCenter
-      elide: Text.ElideRight
-      textFormat: Text.PlainText
-      text: strings.t("ball_" + ballTile.ballName)
-      color: ballTile.chosen ? Commons.Color.menu.selectedText : Commons.Color.popups.text
-      font.family: Style.font.family
-      font.pixelSize: Style.font.bodySmall
     }
 
     HoverHandler { id: ballHover }

@@ -8,9 +8,5 @@
   "generation": "Generation %1",
   "empty": "No Pokémon found in assets/",
   "off": "Off. Switch on to put Pokémon on the bar.",
-  "ball": "Ball",
-  "ball_pokeball": "Poké Ball",
-  "ball_greatball": "Great Ball",
-  "ball_ultraball": "Ultra Ball",
-  "ball_masterball": "Master Ball"
+  "ball": "Ball"
 }
