@@ -1,0 +1,3 @@
+pokeball.png: column 0 of "All Pokeball Sprites for throw animation" by Anarlaurendil
+https://www.deviantart.com/anarlaurendil/art/All-Pokeball-Sprites-for-throw-animation-815730891
+License: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Cropped to one ball.

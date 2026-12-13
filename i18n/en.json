@@ -1,0 +1,11 @@
+{
+  "tooltip": "Poke Pets",
+  "title": "Poke Pets",
+  "chosen": {
+    "one": "%1 of %2 on the bar",
+    "other": "%1 of %2 on the bar"
+  },
+  "generation": "Generation %1",
+  "empty": "No Pokémon found in assets/",
+  "off": "Off. Switch on to put Pokémon on the bar."
+}

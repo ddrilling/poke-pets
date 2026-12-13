@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "ddrill.poke-pets",
+  "name": "Poke Pets",
+  "version": "0.1.0",
+  "author": "ddrill",
+  "description": "Pokémon that wander along the bar, behind the widgets",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "PokePetsWidget.qml" },
+  "barWidget": {
+    "displayName": "Poke Pets",
+    "description": "Pokémon that wander along the bar, behind the widgets",
+    "category": "Fun",
+    "allowMultiple": true,
+    "defaultSection": "left"
+  }
+}
