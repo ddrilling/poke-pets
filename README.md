@@ -42,6 +42,8 @@ the first three Pokémon run on their own and can't be changed or switched off.
 ## Using it
 
 - **Click a Pokémon** to poke it. It flinches, waking up first if it was asleep.
+- **Hover over one** for a second to pet it. It stops walking and does
+  something happy: a pose, a nod or a hop. Sleeping Pokémon don't notice.
 - **Open the tray and click the Poké Ball button** for the menu:
   - Pick the ball they travel in: Poké Ball, Great Ball, Ultra Ball or
     Master Ball.
@@ -55,17 +57,33 @@ the screen is locked, or a fullscreen window covers the bar.
 
 ### What they get up to
 
-About once a minute each Pokémon decides what to do next:
+Each Pokémon strings together short steps of a few seconds, picking the
+next one at random when one ends, and never the same one three times
+running:
 
 | | |
 |---|---|
-| **Walk** | Wanders the bar, turning at the edges and sometimes for no reason. Now and then it trips, tumbles or faints. |
-| **Idle** | Stands about, sometimes eating, sitting, posing, nodding, looking up or taking a deep breath. |
-| **Sleep** | Naps until it next decides, then wakes up. |
-| **Hop** | A few small hops on the spot. |
+| **Walk** | Sets off in a random direction: usually a walk, sometimes a slow stroll, now and then a run. Turns at the edges and sometimes for no reason. Now and then it trips, tumbles or faints. |
+| **Stand** | Stands still for a bit. |
+| **Look around** | Turns one way, then the other. |
+| **Gesture** | Eats, sits, poses, nods, looks up or takes a deep breath, then stands a moment. |
+| **Hop** | One to three small hops on the spot. |
+| **Sleep** | Naps for 20 seconds to a minute, then wakes up. Rarer than the rest. |
 
-When a walking Pokémon meets another, they fight one time in three: both
-attack, get knocked back, and walk off in opposite directions.
+A step needs its animation, so a Pokémon without one (Mega Gengar has no
+gestures) just never picks it.
+
+When a walking Pokémon meets another, they fight one time in three. Both
+attack and get knocked back; the loser faints and gets back up, the winner
+poses or hops. Then they walk off in opposite directions.
+
+A poked Pokémon flinches. One without a flinch looks hurt instead, and one
+without either hops.
+
+**Ditto** transforms every few minutes. It wobbles, flashes white and
+becomes a random Pokémon from `assets/pokemon/`, which it then moves like,
+and changes back the same way after half a minute to a minute and a half.
+Ditto becomes normal Pokémon and shiny Ditto becomes shiny ones.
 
 ## Pokémon
 
@@ -97,9 +115,9 @@ Pokémon with `-shiny` on the end, such as `assets/pokemon/pikachu-shiny/`. A
 shiny uses the same `feetOverride` as its normal form.
 
 A Pokémon needs at least `Idle` and `Walk`. Any of the other animations it
-uses (`Hop`, `Sleep`, `Wake`, `Cringe`, `Trip`, `Tumble`, `Faint`, `Shoot`,
-`TumbleBack`, `Eat`, `Sit`, `Pose`, `Nod`, `LookUp`, `DeepBreath`) are skipped
-when missing.
+uses (`Hop`, `Sleep`, `Wake`, `Cringe`, `Hurt`, `Trip`, `Tumble`, `Faint`,
+`Shoot`, `TumbleBack`, `Eat`, `Sit`, `Pose`, `Nod`, `LookUp`, `DeepBreath`,
+and `Charge` for Ditto) are skipped when missing.
 
 Pokémon that float, like Mew, sit higher in their frames. If a new one hovers
 above the bar or sinks into it, add it to `feetOverride` in
@@ -128,7 +146,14 @@ To change how they behave, edit the `tunables` at the top of
 | `maxHopRise` | `2` | How high a hop rises, in pixels. |
 | `cringeHoldMs` | `667` | How long a poked Pokémon flinches. |
 | `faintHoldMs` | `2000` | How long a fainted Pokémon stays down. |
-| `debug` | `false` | Log what each Pokémon decides to the shell's log. |
+| `stepMinMs`, `stepMaxMs` | `3000`, `12000` | How long a step lasts. Raise both for calmer Pokémon, lower them for busier ones. |
+| `sleepMinMs`, `sleepMaxMs` | `20000`, `60000` | How long a nap lasts. |
+| `stepWeights` | walk 8, stand 2, look 2, gesture 3, hop 1, sleep 0.25 | How likely each step is to come next. Raise `walk` and they wander more. |
+| `mishapChance` | `0.15` | How often a walk includes a trip, tumble or faint. |
+| `petHoverMs` | `1000` | How long to hover over a Pokémon to pet it. |
+| `dittoEveryMinMs`, `dittoEveryMaxMs` | `120000`, `300000` | How long Ditto waits between transforms. |
+| `dittoFormMinMs`, `dittoFormMaxMs` | `30000`, `90000` | How long Ditto stays transformed. |
+| `debug` | `false` | Log each Pokémon's steps, fights, pets and transforms to the shell's log. |
 
 Saving a file in `src/` reloads it within a second; no shell restart needed.
 
@@ -172,8 +197,8 @@ Then take its entry out of the `tray` list in `~/.config/omarchy/shell.json`.
   its contributors. See each Pokémon's page there for its artists and terms.
   SpriteCollab's shiny Ditto has only Idle, Walk, Hop, Sleep and Charge; its
   other sheets here are the normal Ditto's, recoloured with the same palette.
-  Mega Gengar has only Idle, Walk, Hop, Sleep and Shoot, so it doesn't flinch
-  when poked, trip, eat, sit or get knocked back.
+  Mega Gengar has only Idle, Walk, Hop, Sleep, Shoot and Hurt, so it doesn't
+  trip, faint, eat or sit.
 - **Balls:** from
   "[All Pokeball Sprites for throw animation](https://www.deviantart.com/anarlaurendil/art/All-Pokeball-Sprites-for-throw-animation-815730891)"
   by Anarlaurendil, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

@@ -38,6 +38,23 @@ Item {
   // Out until a selection has been saved.
   readonly property var defaultPets: ["bulbasaur", "charmander", "squirtle"]
   readonly property real fightChance: 1 / 3
+  // How long a step (a walk, standing, looking around, a gesture) lasts, ms.
+  readonly property int stepMinMs: 3000
+  readonly property int stepMaxMs: 12000
+  readonly property int sleepMinMs: 20000
+  readonly property int sleepMaxMs: 60000
+  // How likely each step is to come next. Steps whose animation a Pokémon
+  // lacks are never picked, and none comes up three times running.
+  readonly property var stepWeights: ({ walk: 8, stand: 2, look: 2, gesture: 3, hop: 1, sleep: 0.25 })
+  // Chance that a walk has a trip, tumble or faint partway.
+  readonly property real mishapChance: 0.15
+  // Hover over a Pokémon this long to pet it.
+  readonly property int petHoverMs: 1000
+  // Ditto transforms every dittoEvery* ms and stays changed for dittoForm* ms.
+  readonly property int dittoEveryMinMs: 120000
+  readonly property int dittoEveryMaxMs: 300000
+  readonly property int dittoFormMinMs: 30000
+  readonly property int dittoFormMaxMs: 90000
   // How far a hop may rise, in px; the drawn hop rises about 22.
   readonly property int maxHopRise: 2
   readonly property int cringeHoldMs: 667
@@ -524,6 +541,8 @@ Item {
 
   // --- helpers -----------------------------------------------------------------
 
+  function randBetween(a, b) { return Math.round(a + Math.random() * Math.max(0, b - a)) }
+
   // table: [[value, weight], ...]
   function weightedPick(table) {
     var total = 0
@@ -557,6 +576,7 @@ Item {
 
     property var anims: ({})
     property bool loaded: false
+    property bool started: false
 
     // What's drawn.
     property string anim: "Idle"
@@ -565,6 +585,8 @@ Item {
     property int holdMs: 0
     property bool holding: false
     property var onDone: null
+    // Plays the animation faster (above 1) or slower; a run is a fast walk.
+    property real animRate: 1
     property bool facingRight: true
     // Centre of the body along the bar.
     property real cx: 0
@@ -572,14 +594,29 @@ Item {
     property real moveSpeed: 0
     onMoveSpeedChanged: if (moveSpeed !== 0) root.moving = true
 
-    // What it's doing: walk, idle, sleep, hop (or waking, in between).
+    // The step it's on: walk, stand, look, gesture, hop or sleep. Steps last
+    // a few seconds and the next is picked at random when one ends.
+    property string doing: ""
+    // What the bar sees: walk, idle, hop, sleep, waking or leaving.
     property string mode: ""
-    property string idleAnim: "Idle"
-    // In a one-off (a trip, a flinch, a fight); the minute's pick waits.
+    // The last two steps, so none comes up three times running.
+    property var history: []
+    property var gait: ({ speed: 1, rate: 1 })
+    property string gesture: ""
+    property bool gestureDone: false
+    property int hopsLeft: 0
+    // In a one-off (a trip, a flinch, a fight); the next step waits.
     property bool busy: false
     property bool pendingPick: false
-    property int hopsLeft: 0
     readonly property real walkSpeed: 16 + Math.random() * 8
+
+    // Ditto's current form: the sheets drawn and whose height they use.
+    readonly property bool isDitto: petName === "ditto" || petName === "ditto-shiny"
+    property string drawDir: spriteDir
+    property string formName: ""
+    property var ownAnims: ({})
+    property var pendingForm: null
+    property bool transforming: false
 
     readonly property var info: anims[anim] || null
     readonly property int frameW: info ? info.w : 0
@@ -587,7 +624,7 @@ Item {
     // PMD frames are centred on the creature, with its feet a few px below
     // the centre (where its Shadow sheet sits).
     // A shiny shares its normal form's frames, so it shares its offset too.
-    readonly property int feetBelowCentre: root.feetOverride[petName.replace(/-shiny$/, "")] || 7
+    readonly property int feetBelowCentre: root.feetOverride[(formName || petName).replace(/-shiny$/, "")] || 7
     readonly property real hopDrop: anim === "Hop"
       ? (root.hopProfile[Math.min(frame, root.hopProfile.length - 1)] || 0) * (1 - Math.min(1, root.maxHopRise / 22))
       : 0
@@ -646,7 +683,7 @@ Item {
       tint = "white"
       appearAnim.restart()
       facingRight = Math.random() < 0.5
-      pickMode("hop")
+      nextStep("hop")
     }
 
     // Goes back into a ball dropped beside it, then calls done().
@@ -655,9 +692,9 @@ Item {
       leaving = true
       busy = true
       mode = "leaving"
-      mainTimer.stop()
-      subTimer.stop()
-      holdTimer.stop()
+      stopTimers()
+      flashIn.stop()
+      flashOut.stop()
       play("Idle", {})
       var dir = facingRight ? 1 : -1
       var bx = cx + dir * 18
@@ -671,8 +708,9 @@ Item {
 
     // --- drawing ---
 
-    // opts: once (play through, then call `then` or go back to the mode's
-    // loop), hold (ms on the last frame), move (px/s), then (function).
+    // opts: once (play through, then call `then` or go back to the step's
+    // loop), hold (ms on the last frame), move (px/s), rate (speed-up),
+    // then (function). A missing animation is skipped.
     function play(name, opts) {
       opts = opts || {}
       holdTimer.stop()
@@ -686,6 +724,7 @@ Item {
       holdMs = opts.hold || 0
       onDone = opts.then || null
       moveSpeed = opts.move || 0
+      animRate = opts.rate || 1
       frame = 0
       ticker.restart()
       return true
@@ -699,6 +738,21 @@ Item {
       else endInterruption()
     }
 
+    // The first of `names` this Pokémon has, or "".
+    function firstAnim(names) {
+      for (var i = 0; i < names.length; i++) if (anims[names[i]]) return names[i]
+      return ""
+    }
+
+    // How long an animation takes to play once, in ms.
+    function animMs(name) {
+      var a = anims[name]
+      if (!a) return 0
+      var t = 0
+      for (var i = 0; i < a.durations.length; i++) t += a.durations[i]
+      return Math.round(t * 1000 / 60)
+    }
+
     // The whole sheet is loaded once and slid behind a frame-sized window,
     // so changing frames costs nothing (cutting each frame out would decode
     // the PNG again every time).
@@ -709,7 +763,7 @@ Item {
 
       Image {
         id: sheet
-        source: pet.info && pet.spriteDir ? "file://" + pet.spriteDir + "/" + pet.info.file + "-Anim.png" : ""
+        source: pet.info && pet.drawDir ? "file://" + pet.drawDir + "/" + pet.info.file + "-Anim.png" : ""
         smooth: false
         // A sheet with 8 rows has one per direction (0 down, 2 right, 6 left);
         // a single-row sheet faces the viewer.
@@ -723,7 +777,7 @@ Item {
       id: ticker
       running: pet.active && pet.info !== null && !pet.holding
       repeat: true
-      interval: pet.info ? Math.round(pet.info.durations[Math.min(pet.frame, pet.info.durations.length - 1)] * 1000 / 60) : 1000
+      interval: pet.info ? Math.max(1, Math.round(pet.info.durations[Math.min(pet.frame, pet.info.durations.length - 1)] * 1000 / 60 / pet.animRate)) : 1000
       onTriggered: {
         var n = pet.info.durations.length
         if (pet.frame + 1 < n) { pet.frame++; return }
@@ -746,63 +800,100 @@ Item {
       }
     }
 
-    // --- behaviour ---
+    // --- steps ---
 
-    function pickMode(exclude) {
-      var table = [["walk", 40], ["idle", 30], ["sleep", 15], ["hop", 15]]
-        .filter(function(e) { return e[0] !== exclude })
-      var m = root.weightedPick(table)
-      root.log(petName + ": picked " + m)
-      if (mode === "sleep" && m === "sleep") { mainTimer.restart(); return }
+    readonly property var gestures: ["Eat", "Sit", "Pose", "Nod", "LookUp", "DeepBreath"]
+
+    function availableGestures() {
+      return gestures.filter(function(g) { return !!pet.anims[g] })
+    }
+
+    // [[step, weight], ...] this Pokémon can do next.
+    function stepTable(exclude) {
+      var w = root.stepWeights
+      var have = {
+        walk: true, stand: true, look: true,
+        gesture: availableGestures().length > 0,
+        hop: !!anims.Hop, sleep: !!anims.Sleep
+      }
+      var repeated = history.length === 2 && history[0] === history[1] ? history[0] : ""
+      var out = []
+      for (var s in have)
+        if (have[s] && (w[s] || 0) > 0 && s !== exclude && s !== repeated) out.push([s, w[s]])
+      return out.length ? out : [["stand", 1]]
+    }
+
+    // Ends the current step and starts a random next one (waking up first
+    // if asleep). `exclude` is a step not to pick this time.
+    function nextStep(exclude) {
+      stopStepTimers()
       if (mode === "sleep") {
         mode = "waking"
         busy = true
-        play("Wake", { once: true, then: function() { pet.busy = false; pet.enterMode(m) } })
+        play("Wake", { once: true, then: function() { pet.busy = false; pet.beginStep(pet.pickStep("sleep")) } })
         return
       }
-      enterMode(m)
+      beginStep(pickStep(exclude))
     }
 
-    function enterMode(m) {
-      mode = m
-      mainTimer.interval = 60000
-      mainTimer.restart()
-      subTimer.stop()
-      if (m === "walk" || m === "idle") {
-        idleAnim = "Idle"
-        subTimer.restart()
+    function pickStep(exclude) {
+      var s = root.weightedPick(stepTable(exclude))
+      history = [s].concat(history).slice(0, 2)
+      return s
+    }
+
+    function beginStep(s) {
+      doing = s
+      gestureDone = false
+      var ms = root.randBetween(root.stepMinMs, root.stepMaxMs)
+      if (s === "walk") {
+        mode = "walk"
+        if (Math.random() < 0.4) facingRight = !facingRight
+        // Mostly a walk; sometimes a stroll, now and then a run.
+        gait = root.weightedPick([[{ speed: 1, rate: 1 }, 5], [{ speed: 0.5, rate: 0.6 }, 2], [{ speed: 2.2, rate: 1.8 }, 1]])
+        if (Math.random() < root.mishapChance) {
+          mishapTimer.interval = Math.round(ms * (0.2 + Math.random() * 0.6))
+          mishapTimer.restart()
+        }
+      } else if (s === "hop") {
+        mode = "hop"
+        hopsLeft = 1 + Math.floor(Math.random() * 3)
+        ms = 0
+      } else if (s === "sleep") {
+        mode = "sleep"
+        ms = root.randBetween(root.sleepMinMs, root.sleepMaxMs)
+      } else {
+        mode = "idle"
+        if (s === "look") {
+          lookTimer.interval = 800 + Math.random() * 1600
+          lookTimer.restart()
+        } else if (s === "gesture") {
+          var g = availableGestures()
+          gesture = g[Math.floor(Math.random() * g.length)]
+          ms = animMs(gesture) + root.randBetween(1000, 3000)
+        }
       }
-      if (m === "hop") hopsLeft = 2 + Math.floor(Math.random() * 3)
+      root.log(petName + ": " + s + (s === "gesture" ? " (" + gesture + ")" : "")
+        + (s === "walk" ? " at " + gait.speed + "x" : "") + (ms ? " for " + Math.round(ms / 1000) + "s" : ""))
+      if (ms > 0) {
+        stepTimer.interval = ms
+        stepTimer.restart()
+      }
       resume()
     }
 
+    // Plays the current step (again, after an interruption).
     function resume() {
-      if (mode === "walk") play("Walk", { move: walkSpeed })
-      else if (mode === "idle") playGesture()
-      else if (mode === "sleep") play("Sleep", {})
-      else if (mode === "hop") hopOnce()
-      else pickMode()
-    }
-
-    // Idle gestures (Eat, Pose, Nod...) are short one-offs: each plays once,
-    // then a few seconds of plain Idle, then again until the next pick.
-    // Looped back to back they turn into frantic bobbing.
-    function playGesture() {
-      gestureGap.stop()
-      if (idleAnim === "Idle" || !play(idleAnim, { once: true, then: function() {
-        pet.play("Idle", {})
-        gestureGap.interval = 2000 + Math.random() * 2000
-        gestureGap.restart()
-      } })) play("Idle", {})
-    }
-
-    Timer {
-      id: gestureGap
-      onTriggered: if (pet.mode === "idle" && !pet.busy) pet.playGesture()
+      if (doing === "walk") play("Walk", { move: walkSpeed * gait.speed, rate: gait.rate })
+      else if (doing === "hop") hopOnce()
+      else if (doing === "sleep") play("Sleep", {})
+      else if (doing === "gesture" && !gestureDone)
+        play(gesture, { once: true, then: function() { pet.gestureDone = true; pet.play("Idle", {}) } })
+      else play("Idle", {})
     }
 
     function hopOnce() {
-      if (hopsLeft <= 0) { pickMode(); return }
+      if (hopsLeft <= 0) { nextStep(); return }
       hopsLeft--
       play("Hop", { once: true, then: hopOnce })
     }
@@ -811,71 +902,90 @@ Item {
       busy = false
       if (pendingPick) {
         pendingPick = false
-        pickMode()
+        nextStep()
       } else {
         resume()
       }
     }
 
-    // The minute's pick.
+    function stopStepTimers() {
+      stepTimer.stop()
+      lookTimer.stop()
+      mishapTimer.stop()
+    }
+
+    function stopTimers() {
+      stopStepTimers()
+      holdTimer.stop()
+      petTimer.stop()
+      dittoTimer.stop()
+    }
+
+    // The end of the current step.
     Timer {
-      id: mainTimer
-      interval: 60000
+      id: stepTimer
       onTriggered: {
         if (pet.busy) pet.pendingPick = true
-        else pet.pickMode()
+        else pet.nextStep()
       }
     }
 
-    // The 15-second picks while walking or idling.
+    // Looking around: turns this way and that.
     Timer {
-      id: subTimer
-      interval: 15000
+      id: lookTimer
       repeat: true
       onTriggered: {
-        if (pet.busy) return
-        if (pet.mode === "walk") {
-          var mishap = root.weightedPick([["keep", 1], ["Trip", 1], ["Tumble", 1], ["Faint", 1]])
-          root.log(pet.petName + ": walking, " + mishap)
-          if (mishap === "keep") return
-          pet.busy = true
-          if (mishap === "Faint") {
-            pet.play("Faint", { once: true, hold: root.faintHoldMs, then: function() {
-              pet.play("Wake", { once: true })
-            } })
-          } else {
-            pet.play(mishap, { once: true })
-          }
-        } else if (pet.mode === "idle") {
-          pet.idleAnim = root.weightedPick([["Idle", 1], ["Eat", 1], ["Sit", 1], ["Pose", 1],
-            ["Nod", 1], ["LookUp", 1], ["DeepBreath", 1]])
-          root.log(pet.petName + ": idling, " + pet.idleAnim)
-          pet.resume()
+        if (!pet.busy && pet.doing === "look") pet.facingRight = !pet.facingRight
+        interval = 800 + Math.random() * 1600
+      }
+    }
+
+    // Partway through some walks: a trip, tumble or faint.
+    Timer {
+      id: mishapTimer
+      onTriggered: {
+        if (pet.busy || pet.doing !== "walk") return
+        var options = ["Trip", "Tumble", "Faint"].filter(function(n) { return !!pet.anims[n] })
+        if (options.length === 0) return
+        var mishap = options[Math.floor(Math.random() * options.length)]
+        root.log(pet.petName + ": " + mishap)
+        pet.busy = true
+        if (mishap === "Faint") {
+          pet.play("Faint", { once: true, hold: root.faintHoldMs, then: function() {
+            pet.play("Wake", { once: true })
+          } })
+        } else {
+          pet.play(mishap, { once: true })
         }
       }
     }
 
-    // Clicked: flinch (waking up first if asleep).
+    // --- being poked, fighting, being petted ---
+
+    // Clicked: flinch (waking up first if asleep). Without a flinch it's
+    // hurt, and without that it hops.
     function poke() {
-      if (!active || !loaded || mode === "" || leaving || hiddenForBall) return
+      if (!active || !loaded || mode === "" || leaving || hiddenForBall || transforming) return
       var wasAsleep = mode === "sleep"
       busy = true
-      var cringe = function() {
-        pet.play("Cringe", { once: true, hold: root.cringeHoldMs, then: function() {
+      var flinch = function() {
+        var name = pet.firstAnim(["Cringe", "Hurt", "Hop"]) || "Idle"
+        pet.play(name, { once: true, hold: name === "Hop" ? 0 : root.cringeHoldMs, then: function() {
           if (wasAsleep) {
             pet.busy = false
             pet.pendingPick = false
-            pet.pickMode("sleep")
+            pet.nextStep("sleep")
           } else {
             pet.endInterruption()
           }
         } })
       }
       if (wasAsleep) {
+        stopStepTimers()
         mode = "waking"
-        play("Wake", { once: true, then: cringe })
+        play("Wake", { once: true, then: flinch })
       } else {
-        cringe()
+        flinch()
       }
     }
 
@@ -883,25 +993,208 @@ Item {
       return active && loaded && !busy && (mode === "walk" || mode === "idle")
     }
 
-    // Met `other` and they're fighting: face it, Shoot, tumble back, then
-    // carry on facing away so they don't walk straight back into each other.
-    function fight(other) {
+    // Met `other` and they're fighting: face it and attack, get knocked
+    // back, then the winner celebrates and the loser goes down. Both end up
+    // facing away so they don't walk straight back into each other.
+    function fight(other, wins) {
       busy = true
       facingRight = other.cx > cx
+      var after = wins ? celebrate : collapse
       play("Shoot", { once: true, then: function() {
-        pet.play("TumbleBack", { once: true, move: -40, then: function() {
+        var knock = pet.firstAnim(["TumbleBack", "Hurt"])
+        if (!knock) { after(); return }
+        pet.play(knock, { once: true, move: wins ? -20 : -40, then: after })
+      } })
+    }
+
+    function celebrate() {
+      play(firstAnim(["Pose", "Hop"]) || "Idle", { once: true, then: function() {
+        pet.facingRight = !pet.facingRight
+        pet.endInterruption()
+      } })
+    }
+
+    function collapse() {
+      play(firstAnim(["Faint", "Tumble", "Hurt", "Cringe"]) || "Idle", { once: true, hold: root.faintHoldMs, then: function() {
+        pet.play("Wake", { once: true, then: function() {
           pet.facingRight = !pet.facingRight
           pet.endInterruption()
         } })
       } })
     }
 
+    // Hovered: stops walking so it can be petted, and after petHoverMs does
+    // something happy, once per hover. A sleeping one doesn't notice.
+    property bool hovered: false
+    property bool stoppedForHover: false
+
+    onHoveredChanged: {
+      root.log(petName + ": hovered " + hovered + " (busy " + busy + ", mode " + mode + ", transforming " + transforming + ")")
+      if (hovered) {
+        petTimer.restart()
+        if (doing === "walk" && !busy && !transforming && active) {
+          stoppedForHover = true
+          play("Idle", {})
+        }
+      } else {
+        petTimer.stop()
+        if (stoppedForHover) {
+          stoppedForHover = false
+          if (!busy && doing === "walk") resume()
+        }
+      }
+    }
+
+    Timer {
+      id: petTimer
+      interval: root.petHoverMs
+      onTriggered: pet.petted()
+    }
+
+    function petted() {
+      if (!active || !loaded || busy || leaving || hiddenForBall || transforming
+          || mode === "sleep" || mode === "waking" || mode === "") return
+      var choices = ["Pose", "Nod", "Hop"].filter(function(n) { return !!pet.anims[n] })
+      var name = choices.length ? choices[Math.floor(Math.random() * choices.length)] : "Idle"
+      root.log(petName + ": petted, " + name)
+      stoppedForHover = false
+      busy = true
+      play(name, { once: true, then: function() { pet.endInterruption() } })
+    }
+
+    // --- Ditto ---
+
+    // Now and then Ditto wobbles, flashes white and becomes a random Pokémon
+    // from assets/pokemon/ (shiny Ditto picks only shinies), then later
+    // changes back the same way.
+    function scheduleDitto(minMs, maxMs) {
+      if (!isDitto) return
+      dittoTimer.interval = root.randBetween(minMs, maxMs)
+      dittoTimer.restart()
+    }
+
+    Timer {
+      id: dittoTimer
+      onTriggered: pet.dittoTick()
+    }
+
+    function dittoTick() {
+      // Busy or asleep: try again shortly.
+      if (!active || busy || leaving || hiddenForBall || mode === "sleep" || mode === "waking") {
+        dittoTimer.interval = 5000
+        dittoTimer.restart()
+        return
+      }
+      if (formName) changeBack()
+      else transformInto(pickForm())
+    }
+
+    function pickForm() {
+      var shiny = /-shiny$/.test(petName)
+      var choices = root.allPets.filter(function(p) {
+        return /-shiny$/.test(p.name) === shiny && !/^ditto(-shiny)?$/.test(p.name)
+      })
+      return choices.length ? choices[Math.floor(Math.random() * choices.length)] : null
+    }
+
+    function transformInto(target) {
+      if (!target) { scheduleDitto(root.dittoEveryMinMs, root.dittoEveryMaxMs); return }
+      root.log(petName + ": transforms into " + target.name)
+      transforming = true
+      busy = true
+      stopStepTimers()
+      play("Charge", { once: true, then: function() {
+        pet.flash(function() { pet.pendingForm = target })
+      } })
+    }
+
+    // The new form's AnimData.xml has loaded (or failed to).
+    function formLoaded(xml) {
+      if (!transforming || !pendingForm) return
+      var parsed = root.parseAnimData(xml)
+      if (!parsed.Idle || !parsed.Walk) {
+        console.warn("[poke-pets] " + petName + ": can't become " + pendingForm.name)
+        pendingForm = null
+        unflash(function() { pet.finishTransform(root.dittoEveryMinMs, root.dittoEveryMaxMs) })
+        return
+      }
+      anims = parsed
+      drawDir = pendingForm.dir
+      formName = pendingForm.name
+      play("Idle", {})
+      unflash(function() { pet.finishTransform(root.dittoFormMinMs, root.dittoFormMaxMs) })
+    }
+
+    function changeBack() {
+      root.log(petName + ": changes back")
+      transforming = true
+      busy = true
+      stopStepTimers()
+      flash(function() {
+        pet.pendingForm = null
+        pet.anims = pet.ownAnims
+        pet.drawDir = pet.spriteDir
+        pet.formName = ""
+        pet.play("Idle", {})
+        pet.unflash(function() {
+          pet.play("Charge", { once: true, then: function() {
+            pet.finishTransform(root.dittoEveryMinMs, root.dittoEveryMaxMs)
+          } })
+        })
+      })
+    }
+
+    function finishTransform(minMs, maxMs) {
+      transforming = false
+      busy = false
+      pendingPick = false
+      nextStep()
+      scheduleDitto(minMs, maxMs)
+    }
+
+    FileView {
+      id: formView
+      path: pet.pendingForm ? pet.pendingForm.dir + "/AnimData.xml" : ""
+      printErrors: true
+      onLoaded: pet.formLoaded(text())
+      onLoadFailed: pet.formLoaded("")
+    }
+
+    function flash(then) {
+      tint = "white"
+      flashIn.then = then
+      flashIn.restart()
+    }
+
+    function unflash(then) {
+      flashOut.then = then
+      flashOut.restart()
+    }
+
+    NumberAnimation {
+      id: flashIn
+      property var then: null
+      target: pet; property: "tintAmount"; to: 1
+      duration: Style.duration(180); easing.type: Easing.OutCubic
+      onFinished: { var t = then; then = null; if (t) t() }
+    }
+
+    NumberAnimation {
+      id: flashOut
+      property var then: null
+      target: pet; property: "tintAmount"; to: 0
+      duration: Style.duration(260); easing.type: Easing.OutCubic
+      onFinished: { var t = then; then = null; if (t) t() }
+    }
+
+    // --- moving ---
+
     // Called by the layer about 30 times a second.
     function step(dt) {
       if (!active || holding || moveSpeed === 0) return
       var dir = facingRight ? 1 : -1
       cx += dir * moveSpeed * dt
-      var turnable = mode === "walk" && !busy
+      var turnable = doing === "walk" && !busy
       if (cx < minCx) { cx = minCx; if (turnable) facingRight = true }
       else if (cx > maxCx) { cx = maxCx; if (turnable) facingRight = false }
       // Now and then turn around for no reason.
@@ -909,6 +1202,7 @@ Item {
     }
 
     function start() {
+      if (isDitto) scheduleDitto(root.dittoEveryMinMs, root.dittoEveryMaxMs)
       if (arriving) {
         hiddenForBall = true
         cx = minCx + Math.random() * Math.max(0, maxCx - minCx)
@@ -917,22 +1211,19 @@ Item {
       }
       cx = minCx + Math.random() * Math.max(0, maxCx - minCx)
       facingRight = Math.random() < 0.5
-      pickMode("hop")
-      // Each starts its minute at a different point.
-      mainTimer.interval = 5000 + Math.floor(Math.random() * 55000)
-      mainTimer.restart()
+      nextStep("hop")
     }
 
     onActiveChanged: {
       if (!loaded || leaving || mode === "") return
       if (active) {
-        mainTimer.restart()
-        if (mode === "walk" || mode === "idle") subTimer.restart()
+        // Hops end on their own; every other step gets a fresh timer.
+        if (doing !== "hop") stepTimer.restart()
+        if (doing === "look") lookTimer.restart()
         if (holding) holdTimer.restart()
+        if (isDitto && !transforming) dittoTimer.restart()
       } else {
-        mainTimer.stop()
-        subTimer.stop()
-        holdTimer.stop()
+        stopTimers()
       }
     }
 
@@ -940,20 +1231,25 @@ Item {
       path: pet.spriteDir ? pet.spriteDir + "/AnimData.xml" : ""
       printErrors: true
       onLoaded: {
-        pet.anims = root.parseAnimData(text())
+        if (pet.started) return
+        pet.ownAnims = root.parseAnimData(text())
+        pet.anims = pet.ownAnims
         pet.loaded = !!pet.anims.Idle && !!pet.anims.Walk
         if (!pet.loaded) { console.warn("[poke-pets] " + pet.petName + ": no Idle/Walk animation"); return }
+        pet.started = true
         pet.start()
       }
     }
 
-    // Clicks land on the body, not the whole (mostly empty) frame.
+    // Clicks and hovers land on the body, not the whole (mostly empty) frame.
     MouseArea {
       x: pet.frameW / 2 - 12
       y: pet.frameH / 2 + pet.feetBelowCentre - 22
       width: 24
       height: 22
       acceptedButtons: Qt.LeftButton
+      hoverEnabled: true
+      onContainsMouseChanged: pet.hovered = containsMouse
       onClicked: pet.poke()
     }
   }
@@ -980,9 +1276,10 @@ Item {
           || (b.mode === "walk" && b.facingRight === (a.cx > b.cx))
         if (!approaching) continue
         if (Math.random() < fightChance) {
-          log(a.petName + " and " + b.petName + " fight")
-          a.fight(b)
-          b.fight(a)
+          var aWins = Math.random() < 0.5
+          log(a.petName + " and " + b.petName + " fight; " + (aWins ? a.petName : b.petName) + " wins")
+          a.fight(b, aWins)
+          b.fight(a, !aWins)
         } else {
           log(a.petName + " and " + b.petName + " pass")
         }

@@ -26,9 +26,10 @@ fixed routine.
   eat, pose, nod, look up, hop, and sleep. Each step's animation comes from
   the Pokémon's sheets; a step whose animation is missing is never picked.
 - **Random length:** each step lasts a random time between `stepMinMs` and
-  `stepMaxMs` (start with 3 and 12 seconds). Sleep is the exception: 30–90 s.
+  `stepMaxMs` (start with 3 and 12 seconds). Sleep is the exception: 20–60 s.
 - **Random choice, weighted:** the next step is a weighted pick, with walk
-  most likely, so they spend more time moving than today. The same step
+  most likely, so they spend more time moving than today. Sleep is picked
+  rarely, because each nap lasts so much longer than other steps. The same step
   doesn't repeat more than twice in a row.
 - **Random walks:** each walk goes a random distance in a random direction at
   a random speed: usually a normal walk, sometimes a slow stroll, now and then
@@ -77,25 +78,18 @@ away and back makes it react again.
 
 ## 5. Ditto transforms
 
-Now and then (start with about once every few minutes, as a tunable), Ditto
-turns into another Pokémon that's on the bar:
+Now and then (every 2–5 minutes, as a tunable), Ditto transforms:
 
-- It plays Ditto's Charge animation (its "transform" wobble), then switches
-  to the other Pokémon's sheets, recoloured in Ditto's pink and purple
-  shades, and behaves like that Pokémon (its walk, its animations, its
-  height on the bar).
-- After a random 30–90 seconds it plays the wobble again and turns back.
-- With no other Pokémon on the bar, it doesn't transform.
-- Shiny Ditto uses its blue palette instead.
+- It plays its Charge animation (its "transform" wobble), flashes white,
+  and becomes a random Pokémon from `assets/pokemon/`, whether or not it's on
+  the bar. It looks exactly like that Pokémon, as Transform does in the
+  games, and moves like it (its walk, its animations, its height).
+- Ditto picks only normal forms; shiny Ditto picks only shiny forms.
+- After a random 30–90 seconds it flashes again, turns back and wobbles.
+- No new sprites are needed: it borrows the other Pokémon's own sheets.
 
-The recoloured sheets are made at runtime and kept in memory, or written to
-`~/.local/state/poke-pets/`; the originals in `assets/` are never changed.
-How to recolour: map the other Pokémon's colours to Ditto's palette by
-brightness, darkest to darkest, keeping black outlines black. Try it on a few
-Pokémon and look at the result before wiring it in.
-
-Done when: Ditto turns into a Pokémon on the bar, is recognisably both
-Ditto-coloured and that Pokémon, and turns back.
+Done when: both Dittos transform into random Pokémon of the right kind and
+turn back.
 
 ## Order
 
