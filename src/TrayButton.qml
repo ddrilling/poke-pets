@@ -5,7 +5,7 @@ import qs.Commons as Commons
 import qs.Ui
 
 // The Poke Pets button in the tray drawer. Its card lists every Pokémon in
-// assets/, grouped by generation; tick up to maxPets to put them on the bar.
+// assets/pokemon/, shiny forms beside normal ones; tick up to maxPets to put them on the bar.
 // The roster and the selection belong to the copy running the Pokémon
 // (PetsLayer.qml); this is only the menu over them.
 //
@@ -65,18 +65,7 @@ Item {
   readonly property int maxPets: petsLayer ? petsLayer.maxPets : 0
   readonly property var chosen: petsLayer ? petsLayer.chosenNames : []
 
-  // [{ genNumber, pets: [...] }] for the card.
-  readonly property var generations: {
-    var all = petsLayer ? petsLayer.allPets : []
-    var out = []
-    for (var i = 0; i < all.length; i++) {
-      var p = all[i]
-      if (out.length === 0 || out[out.length - 1].genNumber !== p.genNumber)
-        out.push({ genNumber: p.genNumber, pets: [] })
-      out[out.length - 1].pets.push(p)
-    }
-    return out
-  }
+  readonly property var pets: petsLayer ? petsLayer.allPets : []
 
   function isSelected(name) { return chosen.indexOf(name) !== -1 }
 
@@ -205,7 +194,7 @@ Item {
           }
 
           Text {
-            visible: root.petsLayer !== null && root.petsLayer.scanDone && root.generations.length === 0
+            visible: root.petsLayer !== null && root.petsLayer.scanDone && root.pets.length === 0
             textFormat: Text.PlainText
             text: strings.t("empty")
             color: Commons.Color.popups.text
@@ -213,36 +202,16 @@ Item {
             font.pixelSize: Style.font.body
           }
 
-          Repeater {
-            model: root.generations
+          Flow {
+            width: column.width
+            spacing: Style.space(6)
 
-            delegate: Column {
-              id: genBlock
-              required property var modelData
-              width: column.width
-              spacing: Style.space(6)
-
-              Text {
-                textFormat: Text.PlainText
-                text: strings.t("generation").arg(Commons.I18n.formatNumber(genBlock.modelData.genNumber))
-                color: Commons.Color.popups.text
-                opacity: 0.7
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-              }
-
-              Flow {
-                width: parent.width
-                spacing: Style.space(6)
-
-                Repeater {
-                  model: genBlock.modelData.pets
-                  delegate: Tile {
-                    required property var modelData
-                    petName: modelData.name
-                    spriteDir: modelData.dir
-                  }
-                }
+            Repeater {
+              model: root.pets
+              delegate: Tile {
+                required property var modelData
+                petName: modelData.name
+                spriteDir: modelData.dir
               }
             }
           }
@@ -363,7 +332,11 @@ Item {
       horizontalAlignment: Text.AlignHCenter
       elide: Text.ElideRight
       textFormat: Text.PlainText
-      text: tile.petName.charAt(0).toUpperCase() + tile.petName.slice(1)
+      // Words split at hyphens and capitalised; a "-shiny" folder gets a star
+      // instead of the word: mega-gengar-shiny shows as "Mega Gengar ★".
+      readonly property string baseName: tile.petName.replace(/-shiny$/, "")
+      text: baseName.split("-").map(function(w) { return w.charAt(0).toUpperCase() + w.slice(1) }).join(" ")
+        + (baseName !== tile.petName ? " \u2605" : "")
       color: tile.chosen ? Commons.Color.menu.selectedText : Commons.Color.popups.text
       font.family: Style.font.family
       font.pixelSize: Style.font.bodySmall

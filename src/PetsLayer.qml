@@ -34,7 +34,9 @@ Item {
   readonly property int meetDistance: 22
   // Feet below the frame centre for Pokémon that don't stand 7 px below it
   // (floaters sit higher in their frames). Keyed by folder name.
-  readonly property var feetOverride: ({ mew: 4 })
+  readonly property var feetOverride: ({ mew: 4, celebi: 4, gengar: 10, "mega-gengar": 12, shaymin: 9, ditto: 8 })
+  // Out until a selection has been saved.
+  readonly property var defaultPets: ["bulbasaur", "charmander", "squirtle"]
   readonly property real fightChance: 1 / 3
   // How far a hop may rise, in px; the drawn hop rises about 22.
   readonly property int maxHopRise: 2
@@ -157,8 +159,8 @@ Item {
 
   // --- finding the Pokémon ---------------------------------------------------
 
-  // Every assets/<gen>/<name>/AnimData.xml is a Pokémon, named after its
-  // folder: [{ gen, genNumber, name, dir }], by generation then name. The
+  // Every assets/pokemon/<name>/AnimData.xml is a Pokémon, named after its folder:
+  // [{ name, dir }], by name, so each <name>-shiny follows its <name>. The
   // tray menu (TrayButton.qml) reads this, chosenNames and maxPets, and calls
   // rescan() and setSelection().
   property var allPets: []
@@ -166,7 +168,7 @@ Item {
   function rescan() { if (pluginDir !== "" && !scan.running) scan.running = true }
 
   function buildRoster(output) {
-    var prefix = root.pluginDir + "/assets/"
+    var prefix = root.pluginDir + "/assets/pokemon/"
     var lines = String(output || "").split("\n").slice(0, 500)
     var seen = {}
     var found = []
@@ -174,16 +176,14 @@ Item {
       var path = lines[i]
       if (path.indexOf(prefix) !== 0) continue
       var parts = path.slice(prefix.length).split("/")
-      if (parts.length !== 3) continue
-      var gen = parts[0], name = parts[1]
-      if (!/^[A-Za-z0-9_-]{1,40}$/.test(gen) || !/^[A-Za-z0-9_-]{1,40}$/.test(name)) continue
+      if (parts.length !== 2) continue
+      var name = parts[0]
+      if (!/^[A-Za-z0-9_-]{1,40}$/.test(name)) continue
       if (seen[name.toLowerCase()]) continue
       seen[name.toLowerCase()] = true
-      found.push({ gen: gen, genNumber: parseInt(gen.replace(/\D/g, ""), 10) || 0, name: name, dir: prefix + gen + "/" + name })
+      found.push({ name: name, dir: prefix + name })
     }
-    found.sort(function(a, b) {
-      return a.genNumber !== b.genNumber ? a.genNumber - b.genNumber : (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
-    })
+    found.sort(function(a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0 })
     root.allPets = found
     root.scanDone = true
     root.log("found " + found.length + " Pokémon")
@@ -288,7 +288,13 @@ Item {
   // The Pokémon that should be on the bar: [{ name, dir }].
   function wantedPets() {
     if (closing) return []
-    if (!selectionSaved) return allPets.slice(0, maxPets)
+    if (!selectionSaved) {
+      // The defaults that are installed, topped up from the rest.
+      var picks = allPets.filter(function(p) { return root.defaultPets.indexOf(p.name) !== -1 })
+      for (var k = 0; k < allPets.length && picks.length < maxPets; k++)
+        if (picks.indexOf(allPets[k]) === -1) picks.push(allPets[k])
+      return picks.slice(0, maxPets)
+    }
     var out = []
     for (var i = 0; i < selected.length; i++) {
       for (var j = 0; j < allPets.length; j++) {
@@ -508,7 +514,7 @@ Item {
 
   Process {
     id: scan
-    command: ["find", root.pluginDir + "/assets", "-mindepth", "3", "-maxdepth", "3",
+    command: ["find", root.pluginDir + "/assets/pokemon", "-mindepth", "2", "-maxdepth", "2",
       "-name", "AnimData.xml", "-type", "f"]
     stdout: StdioCollector {
       waitForEnd: true
@@ -580,7 +586,8 @@ Item {
     readonly property int frameH: info ? info.h : 0
     // PMD frames are centred on the creature, with its feet a few px below
     // the centre (where its Shadow sheet sits).
-    readonly property int feetBelowCentre: root.feetOverride[petName] || 7
+    // A shiny shares its normal form's frames, so it shares its offset too.
+    readonly property int feetBelowCentre: root.feetOverride[petName.replace(/-shiny$/, "")] || 7
     readonly property real hopDrop: anim === "Hop"
       ? (root.hopProfile[Math.min(frame, root.hopProfile.length - 1)] || 0) * (1 - Math.min(1, root.maxHopRise / 22))
       : 0

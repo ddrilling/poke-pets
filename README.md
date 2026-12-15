@@ -69,20 +69,32 @@ attack, get knocked back, and walk off in opposite directions.
 
 ## Pokémon
 
-Included: Bulbasaur, Charmander, Squirtle and Mew. Bulbasaur, Charmander and
-Squirtle are out until you choose otherwise.
+Included: Bulbasaur, Charmander, Squirtle, Mew, Ditto, Celebi and Shaymin
+(Land Forme), each in its normal and shiny colours; Gengar; and shiny Mega
+Gengar. Bulbasaur, Charmander and Squirtle are out until you choose
+otherwise. Shinies show in the menu with a ★ after their name.
 
 ### Adding your own
 
-Every folder at `assets/<generation>/<name>/` with an `AnimData.xml` in it is a
-Pokémon. The menu groups them by generation (the number in the folder name,
-such as `gen-1`) and labels each with its folder name.
+Every folder at `assets/pokemon/<name>/` with an `AnimData.xml` in it is a Pokémon.
+The menu lists them alphabetically by folder name, so each shiny sits right
+after its normal form.
 
 1. Find the Pokémon on [PMD SpriteCollab](https://sprites.pmdcollab.org/) and
    download its sprites.
 2. Put `AnimData.xml` and the `*-Anim.png` sheets in a new folder, such as
-   `assets/gen-1/pikachu/`.
+   `assets/pokemon/pikachu/`.
 3. Open the menu. It looks for new Pokémon every time it opens.
+
+### Shiny forms
+
+SpriteCollab has shiny sprites for most Pokémon, but its site only offers the
+normal ones for download. The shinies are in its
+[GitHub repository](https://github.com/PMDCollab/SpriteCollab), under
+`sprite/<dex number>/0000/0001/`. For example, Pikachu's shiny walk is
+`sprite/0025/0000/0001/Walk-Anim.png`. Put them in a folder named after the
+Pokémon with `-shiny` on the end, such as `assets/pokemon/pikachu-shiny/`. A
+shiny uses the same `feetOverride` as its normal form.
 
 A Pokémon needs at least `Idle` and `Walk`. Any of the other animations it
 uses (`Hop`, `Sleep`, `Wake`, `Cringe`, `Trip`, `Tumble`, `Faint`, `Shoot`,
@@ -111,6 +123,7 @@ To change how they behave, edit the `tunables` at the top of
 | Setting | Default | |
 |---|---|---|
 | `maxPets` | `3` | How many Pokémon can be out at once. |
+| `defaultPets` | Bulbasaur, Charmander, Squirtle | Who's out before you've chosen in the menu. |
 | `fightChance` | `1 / 3` | How often a meeting turns into a fight. |
 | `maxHopRise` | `2` | How high a hop rises, in pixels. |
 | `cringeHoldMs` | `667` | How long a poked Pokémon flinches. |
@@ -157,6 +170,10 @@ Then take its entry out of the `tray` list in `~/.config/omarchy/shell.json`.
 
 - **Pokémon sprites:** [PMD SpriteCollab](https://sprites.pmdcollab.org/) and
   its contributors. See each Pokémon's page there for its artists and terms.
+  SpriteCollab's shiny Ditto has only Idle, Walk, Hop, Sleep and Charge; its
+  other sheets here are the normal Ditto's, recoloured with the same palette.
+  Mega Gengar has only Idle, Walk, Hop, Sleep and Shoot, so it doesn't flinch
+  when poked, trip, eat, sit or get knocked back.
 - **Balls:** from
   "[All Pokeball Sprites for throw animation](https://www.deviantart.com/anarlaurendil/art/All-Pokeball-Sprites-for-throw-animation-815730891)"
   by Anarlaurendil, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

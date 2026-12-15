@@ -5,8 +5,7 @@
     "one": "%1 of %2 on the bar",
     "other": "%1 of %2 on the bar"
   },
-  "generation": "Generation %1",
-  "empty": "No Pokémon found in assets/",
+  "empty": "No Pokémon found in assets/pokemon/",
   "off": "Off. Switch on to put Pokémon on the bar.",
   "ball": "Ball"
 }
